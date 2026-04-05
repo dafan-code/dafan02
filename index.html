@@ -1,0 +1,1910 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>陪诊师专属获客AI文案工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #fff7ed 0%, #ffffff 50%, #ecfeff 100%);
+        }
+        
+        .gradient-text {
+            background: linear-gradient(135deg, #ff6b35 0%, #00b4d8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip-text: text;
+        }
+        
+        .gradient-btn {
+            background: linear-gradient(135deg, #ff6b35 0%, #00b4d8 100%);
+            transition: all 0.3s ease;
+        }
+        
+        .gradient-btn:hover {
+            transform: scale(1.02);
+            box-shadow: 0 10px 40px rgba(255, 107, 53, 0.3);
+        }
+        
+        .card-shadow {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+        
+        .card-shadow:hover {
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        
+        .tab-active {
+            background: linear-gradient(135deg, #ff6b35 0%, #00b4d8 100%);
+            color: white;
+        }
+        
+        .violation-highlight {
+            background-color: #fef08a;
+            color: #dc2626;
+            padding: 2px 4px;
+            border-radius: 4px;
+            cursor: help;
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .modal-overlay {
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(4px);
+        }
+        
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body class="gradient-bg min-h-screen">
+    <div id="app"></div>
+
+    <script>
+        // ==================== 数据存储 ====================
+        const DB = {
+            getDeviceId() {
+                let id = localStorage.getItem('deviceId');
+                if (!id) {
+                    id = 'device_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+                    localStorage.setItem('deviceId', id);
+                }
+                return id;
+            },
+            
+            getUser() {
+                const data = localStorage.getItem('user');
+                return data ? JSON.parse(data) : null;
+            },
+            
+            setUser(user) {
+                localStorage.setItem('user', JSON.stringify(user));
+            },
+            
+            clearUser() {
+                localStorage.removeItem('user');
+            },
+            
+            getUsers() {
+                const data = localStorage.getItem('users');
+                return data ? JSON.parse(data) : [];
+            },
+            
+            saveUsers(users) {
+                localStorage.setItem('users', JSON.stringify(users));
+            },
+            
+            getOrders() {
+                const data = localStorage.getItem('orders');
+                return data ? JSON.parse(data) : [];
+            },
+            
+            saveOrders(orders) {
+                localStorage.setItem('orders', JSON.stringify(orders));
+            },
+            
+            getUsageHistory() {
+                const data = localStorage.getItem('usageHistory');
+                return data ? JSON.parse(data) : [];
+            },
+            
+            saveUsageHistory(history) {
+                localStorage.setItem('usageHistory', JSON.stringify(history));
+            }
+        };
+
+        // ==================== 违规词检测 ====================
+        const violationWords = [
+            { word: '治愈', suggestion: '改善' },
+            { word: '根治', suggestion: '有效改善' },
+            { word: '100%有效', suggestion: '效果显著' },
+            { word: '无效退款', suggestion: '专业服务' },
+            { word: '神医', suggestion: '专业医生' },
+            { word: '神药', suggestion: '专业用药指导' },
+            { word: '包治', suggestion: '专业咨询' },
+            { word: '最佳', suggestion: '优质' },
+            { word: '第一', suggestion: '领先' },
+            { word: '绝对', suggestion: '非常' },
+            { word: '特效', suggestion: '有效' },
+            { word: '无毒副作用', suggestion: '安全可靠' },
+            { word: '治疗', suggestion: '辅助改善' },
+            { word: '痊愈', suggestion: '好转' },
+            { word: '抗癌', suggestion: '健康咨询' },
+            { word: '防癌', suggestion: '健康建议' },
+            { word: '降糖', suggestion: '血糖管理' },
+            { word: '降压', suggestion: '血压管理' },
+            { word: '壮阳', suggestion: '健康调理' },
+            { word: '补肾', suggestion: '健康调理' }
+        ];
+
+        function detectViolations(text) {
+            const violations = [];
+            violationWords.forEach(({ word, suggestion }) => {
+                const regex = new RegExp(word, 'g');
+                let match;
+                while ((match = regex.exec(text)) !== null) {
+                    violations.push({ word, position: match.index, suggestion });
+                }
+            });
+            return violations.sort((a, b) => a.position - b.position);
+        }
+
+        function highlightViolations(text, violations) {
+            if (!violations.length) return escapeHtml(text);
+            
+            let result = '';
+            let lastIndex = 0;
+            violations.forEach((v, i) => {
+                if (v.position > lastIndex) {
+                    result += escapeHtml(text.slice(lastIndex, v.position));
+                }
+                result += `<span class="violation-highlight" title="建议：${escapeHtml(v.suggestion)}">${escapeHtml(text.slice(v.position, v.position + v.word.length))}</span>`;
+                lastIndex = v.position + v.word.length;
+            });
+            if (lastIndex < text.length) {
+                result += escapeHtml(text.slice(lastIndex));
+            }
+            return result;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // ==================== 文案生成 ====================
+        const audienceMap = { elderly: '老人', pregnant: '孕妇', patient: '患者' };
+        const serviceMap = { full: '全程陪同', report: '代取报告', registration: '代办挂号' };
+
+        function generateTitle(req) {
+            const emojis = ['🔥', '📍', '💯', '✨', '❤️', '🌟', '🎉', '🎯', '🏥', '🤗'];
+            const templates = [
+                `${emojis[Math.floor(Math.random() * emojis.length)]} ${req.city}${req.hospital}陪诊 | ${audienceMap[req.targetAudience]}看诊再也不用愁`,
+                `${emojis[Math.floor(Math.random() * emojis.length)]} ${req.city}陪诊师推荐 | ${req.hospital}${serviceMap[req.serviceType]}仅需${req.price}`,
+                `${emojis[Math.floor(Math.random() * emojis.length)]} ${req.hospital}陪诊攻略 | ${audienceMap[req.targetAudience]}专属服务来啦`,
+                `${emojis[Math.floor(Math.random() * emojis.length)]} ${req.city}本地陪诊 | ${req.hospital}${serviceMap[req.serviceType]}省心省力`,
+                `${emojis[Math.floor(Math.random() * emojis.length)]} ${audienceMap[req.targetAudience]}福音 | ${req.hospital}专业陪诊仅${req.price}`,
+                `${emojis[Math.floor(Math.random() * emojis.length)]} ${req.city}最专业的陪诊服务 | ${req.hospital}${serviceMap[req.serviceType]}`,
+                `${emojis[Math.floor(Math.random() * emojis.length)]} 陪诊师日记 | ${req.city}${req.hospital}${serviceMap[req.serviceType]}全记录`,
+                `${emojis[Math.floor(Math.random() * emojis.length)]} ${audienceMap[req.targetAudience]}就医指南 | ${req.hospital}陪诊服务`,
+                `${emojis[Math.floor(Math.random() * emojis.length)]} ${req.city}陪诊师告诉你 | ${serviceMap[req.serviceType]}的重要性`,
+                `${emojis[Math.floor(Math.random() * emojis.length)]} 专业陪诊 | ${req.hospital}${serviceMap[req.serviceType]}服务体验`
+            ];
+            return templates[Math.floor(Math.random() * templates.length)];
+        }
+
+        function generateContent(req) {
+            const audienceDescriptions = {
+                elderly: [
+                    '家里老人年纪大了，去医院看诊总是不方便，排队挂号、取药、做检查，每一项都让人操心',
+                    '父母年纪大了，去医院看病总是让人担心，不熟悉流程、排队时间长，看着他们疲惫的样子真的很心疼',
+                    '老人独自去医院太让人不放心了，眼神不好、听力下降，挂号缴费都成问题，作为子女真的很焦虑',
+                    '家有老人的都懂，去医院看病就像一场战役，从挂号到拿药，每一步都需要精力和耐心'
+                ],
+                pregnant: [
+                    '孕妈妈们去医院产检，身体不便，排队挂号、各种检查跑上跑下太辛苦',
+                    '怀孕本来就够辛苦了，还要挺着大肚子在医院里排队、爬楼梯，想想都觉得不容易',
+                    '产检的队伍总是那么长，站久了腰酸背痛，真希望有人能陪在身边帮忙',
+                    '作为孕妈，每次去产检都要提前很久出门，排队、等待、检查，一天下来整个人都累瘫了'
+                ],
+                patient: [
+                    '生病的时候身体本来就不舒服，还要在医院里排队挂号、取药、做检查，实在是太累了',
+                    '自己生病的时候真的没精力跑医院，排队、缴费、拿药，每一步都消耗着仅剩的体力',
+                    '一个人去医院真的很孤单，尤其是身体不舒服的时候，希望有人能陪在身边',
+                    '生病了最需要的就是休息，可医院的流程却让人不得不打起精神，真的很煎熬'
+                ]
+            };
+
+            const serviceDescriptions = {
+                full: [
+                    '我们提供全程陪同服务，从挂号、就诊、缴费、取药到检查，全程陪伴，让您安心放心',
+                    '作为专业陪诊师，我会全程陪在您身边，帮您排队、跑腿、记录医嘱，让您只需专注于看病',
+                    '从踏入医院的那一刻起，所有的繁琐流程都交给我，您只需要放松心情，配合医生治疗',
+                    '全程陪同服务，让您不再为医院的复杂流程发愁，我会像家人一样陪伴在您身边'
+                ],
+                report: [
+                    '我们提供代取报告服务，不用您亲自跑医院，节省您的时间和精力',
+                    '报告出来后不用再跑一趟医院，我会帮您取好送到您手上，省时又省力',
+                    '代取报告服务，让您足不出户就能拿到检查结果，再也不用为了拿报告专门跑医院',
+                    '专业代取报告，确保您第一时间拿到检查结果，避免不必要的往返奔波'
+                ],
+                registration: [
+                    '我们提供代办挂号服务，热门科室专家号，我们帮您搞定，不用您熬夜排队',
+                    '热门专家号难抢？交给我们就对了，专业抢号，让您轻松看上专家',
+                    '代办挂号服务，省去您熬夜蹲点抢号的烦恼，我们有专业的方法帮您挂到心仪的专家号',
+                    '不用再为挂号发愁，我们帮您搞定一切，让您安心等待就诊'
+                ]
+            };
+
+            const intros = [
+                '👋 大家好呀～我是${req.city}本地的专业陪诊师小护！',
+                '🌟 哈喽～这里是${req.city}专业陪诊师小护，很高兴认识大家！',
+                '🤗 亲爱的朋友们～我是在${req.city}做陪诊服务的小护，专注于为大家提供贴心的陪诊服务！',
+                '🎉 大家好！我是${req.city}的陪诊师小护，致力于让每个人的就医过程更轻松！'
+            ];
+
+            const reasons = [
+                '为什么选择我们？\n✅ 专业靠谱，熟悉医院流程\n✅ 耐心细心，服务周到\n✅ 保护隐私，安心放心\n✅ 价格透明，无隐形消费',
+                '选择我们的理由：\n✨ 五年以上陪诊经验，熟悉各大医院流程\n✨ 24小时在线，随时为您解答疑问\n✨ 一对一专属服务，全程无缝衔接\n✨ 价格公开透明，拒绝隐形消费',
+                '我们的优势：\n🎯 专业培训，持证上岗\n🎯 全程陪伴，贴心照顾\n🎯 隐私保护，安全放心\n🎯 价格合理，服务优质',
+                '为什么推荐我们？\n🏥 熟悉医院环境，减少不必要的奔波\n🏥 专业沟通能力，协助与医生交流\n🏥 细心记录医嘱，避免信息遗漏\n🏥 价格实惠，服务贴心'
+            ];
+
+            const endings = [
+                '有需要的小伙伴可以点赞收藏+关注哦～评论区或者私信我都可以！',
+                '如果您或家人有陪诊需求，随时联系我，让我为您的就医之路保驾护航！',
+                '专业陪诊，让就医更简单～感兴趣的朋友可以留言咨询详情哦！',
+                '陪诊路上，有我相伴～有任何问题都可以随时私信我，我会第一时间回复！'
+            ];
+
+            const intro = intros[Math.floor(Math.random() * intros.length)];
+            const audienceDesc = audienceDescriptions[req.targetAudience][Math.floor(Math.random() * audienceDescriptions[req.targetAudience].length)];
+            const serviceDesc = serviceDescriptions[req.serviceType][Math.floor(Math.random() * serviceDescriptions[req.serviceType].length)];
+            const reason = reasons[Math.floor(Math.random() * reasons.length)];
+            const ending = endings[Math.floor(Math.random() * endings.length)];
+
+            return `${intro}\n\n${audienceDesc}\n\n现在好啦！${serviceDesc}\n\n📍服务医院：${req.hospital}\n💰服务费用：${req.price}\n👥服务人群：${audienceMap[req.targetAudience]}\n\n${reason}\n\n${ending}\n\n#${req.city}陪诊 #${req.hospital} #陪诊服务 #${audienceMap[req.targetAudience]}陪诊`;
+        }
+
+        function generateTags(req) {
+            const baseTags = [
+                `${req.city}陪诊`,
+                `${req.hospital}`,
+                '陪诊服务',
+                `${audienceMap[req.targetAudience]}陪诊`,
+                `${serviceMap[req.serviceType]}`,
+                '就医陪诊',
+                '医院陪诊',
+                `${req.city}本地服务`,
+                '专业陪诊'
+            ];
+            
+            const extraTags = {
+                elderly: [
+                    '老人就医',
+                    '老人陪诊',
+                    '孝心服务',
+                    '父母就医',
+                    '老年健康',
+                    '老人照护',
+                    '长辈就医',
+                    '老年陪护'
+                ],
+                pregnant: [
+                    '产检陪诊',
+                    '孕妇陪诊',
+                    '孕期服务',
+                    '孕妈助手',
+                    '产检攻略',
+                    '孕期健康',
+                    '准妈妈陪诊',
+                    '产检陪护'
+                ],
+                patient: [
+                    '看病陪诊',
+                    '患者陪诊',
+                    '就医指南',
+                    '医院攻略',
+                    '健康服务',
+                    '就医助手',
+                    '看病攻略',
+                    '患者服务'
+                ]
+            };
+            
+            const serviceTags = {
+                full: [
+                    '全程陪诊',
+                    '全程陪同',
+                    '就医全程',
+                    '陪诊全程',
+                    '全程服务'
+                ],
+                report: [
+                    '代取报告',
+                    '报告代取',
+                    '检查报告',
+                    '报告领取',
+                    '代拿报告'
+                ],
+                registration: [
+                    '代办挂号',
+                    '挂号代办',
+                    '医院挂号',
+                    '专家挂号',
+                    '挂号攻略'
+                ]
+            };
+            
+            const cityTags = [
+                `${req.city}生活`,
+                `${req.city}服务`,
+                `${req.city}本地`,
+                `${req.city}便民`,
+                `${req.city}健康`
+            ];
+            
+            const randomTags = [
+                '陪诊师',
+                '贴心服务',
+                '便民服务',
+                '健康生活',
+                '医疗服务',
+                '就医体验',
+                '服务至上',
+                '专业服务',
+                '用心服务',
+                '温暖服务'
+            ];
+            
+            // 随机选择标签组合
+            const selectedTags = [
+                ...baseTags,
+                ...extraTags[req.targetAudience].slice(0, 3),
+                ...serviceTags[req.serviceType].slice(0, 2),
+                cityTags[Math.floor(Math.random() * cityTags.length)],
+                randomTags[Math.floor(Math.random() * randomTags.length)]
+            ];
+            
+            // 去重并限制数量
+            return [...new Set(selectedTags)].slice(0, 15);
+        }
+
+        function generateContentData(req) {
+            const title = generateTitle(req);
+            const content = generateContent(req);
+            const tags = generateTags(req);
+            
+            const fullText = `${title} ${content} ${tags.join(' ')}`;
+            const violations = detectViolations(fullText);
+            
+            return { success: true, title, content, tags, violations };
+        }
+
+        // ==================== 应用状态 ====================
+        let state = {
+            currentPage: 'home',
+            user: DB.getUser(),
+            showAuthModal: false,
+            authMode: 'login',
+            formData: {
+                city: '',
+                hospital: '',
+                targetAudience: 'elderly',
+                serviceType: 'full',
+                price: ''
+            },
+            result: null,
+            loading: false,
+            copied: null
+        };
+
+        // ==================== 渲染函数 ====================
+        function render() {
+            const app = document.getElementById('app');
+            app.innerHTML = `
+                ${renderNavbar()}
+                ${renderCurrentPage()}
+                ${state.showAuthModal ? renderAuthModal() : ''}
+            `;
+            lucide.createIcons();
+            attachEventListeners();
+        }
+
+        function renderNavbar() {
+            const planBadge = state.user ? `
+                <span class="ml-2 px-2 py-0.5 text-xs rounded-full ${
+                    state.user.plan === 'professional' ? 'bg-cyan-100 text-cyan-700' :
+                    state.user.plan === 'permanent' ? 'bg-orange-100 text-orange-700' :
+                    'bg-gray-100 text-gray-700'
+                }">
+                    ${state.user.plan === 'professional' ? '专业版' : state.user.plan === 'permanent' ? '永久版' : '免费版'}
+                </span>
+            ` : '';
+
+            return `
+                <nav class="bg-white shadow-lg sticky top-0 z-50">
+                    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                        <div class="flex justify-between h-16">
+                            <div class="flex items-center cursor-pointer" onclick="navigateTo('home')">
+                                <i data-lucide="sparkles" class="h-8 w-8 text-orange-500"></i>
+                                <span class="ml-2 text-xl font-bold gradient-text">陪诊文案助手</span>
+                                ${planBadge}
+                            </div>
+                            <div class="flex items-center space-x-4">
+                                <button onclick="navigateTo('home')" class="flex items-center space-x-1 px-3 py-2 rounded-lg transition-colors ${
+                                    state.currentPage === 'home' ? 'bg-orange-100 text-orange-600' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+                                }">
+                                    <i data-lucide="home" class="h-4 w-4"></i>
+                                    <span class="hidden sm:inline">首页</span>
+                                </button>
+                                ${state.user ? `
+                                    ${state.user.plan === 'professional' ? `
+                                        <button onclick="navigateTo('advanced')" class="flex items-center space-x-1 px-3 py-2 rounded-lg transition-colors ${
+                                            state.currentPage === 'advanced' ? 'bg-cyan-100 text-cyan-600' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+                                        }">
+                                            <i data-lucide="sparkles" class="h-4 w-4"></i>
+                                            <span class="hidden sm:inline">进阶功能</span>
+                                        </button>
+                                    ` : ''}
+                                    <button onclick="navigateTo('pricing')" class="flex items-center space-x-1 px-3 py-2 rounded-lg transition-colors ${
+                                        state.currentPage === 'pricing' ? 'bg-orange-100 text-orange-600' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+                                    }">
+                                        <i data-lucide="credit-card" class="h-4 w-4"></i>
+                                        <span class="hidden sm:inline">升级</span>
+                                    </button>
+                                    <button onclick="navigateTo('profile')" class="flex items-center space-x-1 px-3 py-2 rounded-lg transition-colors ${
+                                        state.currentPage === 'profile' ? 'bg-cyan-100 text-cyan-600' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+                                    }">
+                                        <i data-lucide="user" class="h-4 w-4"></i>
+                                        <span class="hidden sm:inline">我的</span>
+                                    </button>
+                                    <button onclick="logout()" class="flex items-center space-x-1 px-3 py-2 text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                                        <i data-lucide="log-out" class="h-4 w-4"></i>
+                                        <span class="hidden sm:inline">退出</span>
+                                    </button>
+                                ` : `
+                                    <button onclick="showAuth('login')" class="gradient-btn text-white px-4 py-2 rounded-lg font-semibold">
+                                        立即使用
+                                    </button>
+                                `}
+                            </div>
+                        </div>
+                    </div>
+                </nav>
+            `;
+        }
+
+        function renderCurrentPage() {
+            switch(state.currentPage) {
+                case 'home': return renderHomePage();
+                case 'pricing': return renderPricingPage();
+                case 'advanced': return renderAdvancedPage();
+                case 'profile': return renderProfilePage();
+                default: return renderHomePage();
+            }
+        }
+
+        function renderHomePage() {
+            const freeUsageLeft = state.user && state.user.plan === 'free' 
+                ? state.user.maxUsagePerDay - state.user.usageCount 
+                : 0;
+
+            return `
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div class="text-center mb-12 fade-in">
+                        <div class="inline-flex items-center space-x-2 bg-orange-100 text-orange-700 px-4 py-2 rounded-full mb-4">
+                            <i data-lucide="sparkles" class="h-5 w-5"></i>
+                            <span class="font-medium">AI 智能文案生成</span>
+                        </div>
+                        <h1 class="text-4xl md:text-5xl font-bold text-gray-800 mb-4">
+                            陪诊师专属获客
+                            <span class="gradient-text">文案神器</span>
+                        </h1>
+                        <p class="text-xl text-gray-600 max-w-2xl mx-auto">
+                            输入服务信息，一键生成小红书/抖音风格引流文案，附带违规词检测，让获客更简单
+                        </p>
+                    </div>
+
+                    ${state.user && state.user.plan === 'free' ? `
+                        <div class="bg-gradient-to-r from-orange-500 to-cyan-500 text-white rounded-xl p-4 mb-8 flex items-center justify-between fade-in">
+                            <div>
+                                <p class="font-semibold">今日免费使用次数</p>
+                                <p class="text-2xl font-bold">${freeUsageLeft} / ${state.user.maxUsagePerDay}</p>
+                            </div>
+                            <button onclick="navigateTo('pricing')" class="bg-white text-orange-500 px-6 py-2 rounded-lg font-semibold hover:bg-orange-50 transition-colors">
+                                升级无限使用
+                            </button>
+                        </div>
+                    ` : ''}
+
+                    <div class="grid lg:grid-cols-2 gap-8">
+                        <div class="bg-white rounded-2xl shadow-xl p-6 card-shadow fade-in">
+                            <h2 class="text-2xl font-bold text-gray-800 mb-6">输入服务信息</h2>
+                            <form onsubmit="handleGenerate(event)" class="space-y-6">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        <div class="flex items-center space-x-2">
+                                            <i data-lucide="map-pin" class="h-4 w-4"></i>
+                                            <span>陪诊城市</span>
+                                        </div>
+                                    </label>
+                                    <input type="text" id="city" value="${state.formData.city}" placeholder="例如：北京" required
+                                        class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none transition-all">
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        <div class="flex items-center space-x-2">
+                                            <i data-lucide="hospital" class="h-4 w-4"></i>
+                                            <span>服务医院</span>
+                                        </div>
+                                    </label>
+                                    <input type="text" id="hospital" value="${state.formData.hospital}" placeholder="例如：北京协和医院" required
+                                        class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none transition-all">
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        <div class="flex items-center space-x-2">
+                                            <i data-lucide="users" class="h-4 w-4"></i>
+                                            <span>服务人群</span>
+                                        </div>
+                                    </label>
+                                    <div class="grid grid-cols-3 gap-3">
+                                        ${['elderly', 'pregnant', 'patient'].map(audience => `
+                                            <button type="button" onclick="setFormField('targetAudience', '${audience}')"
+                                                class="px-4 py-3 rounded-xl font-medium transition-all ${
+                                                    state.formData.targetAudience === audience 
+                                                        ? 'gradient-btn text-white shadow-lg' 
+                                                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                                }">
+                                                ${audience === 'elderly' ? '老人' : audience === 'pregnant' ? '孕妇' : '病人'}
+                                            </button>
+                                        `).join('')}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        <div class="flex items-center space-x-2">
+                                            <i data-lucide="sparkles" class="h-4 w-4"></i>
+                                            <span>服务项目</span>
+                                        </div>
+                                    </label>
+                                    <div class="grid grid-cols-3 gap-3">
+                                        ${['full', 'report', 'registration'].map(service => `
+                                            <button type="button" onclick="setFormField('serviceType', '${service}')"
+                                                class="px-4 py-3 rounded-xl font-medium transition-all ${
+                                                    state.formData.serviceType === service 
+                                                        ? 'gradient-btn text-white shadow-lg' 
+                                                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                                }">
+                                                ${service === 'full' ? '全程陪同' : service === 'report' ? '代取报告' : '代办挂号'}
+                                            </button>
+                                        `).join('')}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        <div class="flex items-center space-x-2">
+                                            <i data-lucide="dollar-sign" class="h-4 w-4"></i>
+                                            <span>收费标准</span>
+                                        </div>
+                                    </label>
+                                    <input type="text" id="price" value="${state.formData.price}" placeholder="例如：199元/次" required
+                                        class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none transition-all">
+                                </div>
+
+                                <button type="submit" ${state.loading ? 'disabled' : ''}
+                                    class="w-full gradient-btn text-white py-4 rounded-xl font-semibold text-lg ${state.loading ? 'opacity-70 cursor-not-allowed' : ''}">
+                                    ${state.loading ? `
+                                        <span class="flex items-center justify-center space-x-2">
+                                            <div class="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
+                                            <span>AI 生成中...</span>
+                                        </span>
+                                    ` : `
+                                        <span class="flex items-center justify-center space-x-2">
+                                            <i data-lucide="sparkles" class="h-5 w-5"></i>
+                                            <span>一键生成文案</span>
+                                        </span>
+                                    `}
+                                </button>
+                            </form>
+                        </div>
+
+                        <div class="space-y-6 fade-in">
+                            ${state.result ? `
+                                ${state.result.violations.length > 0 ? `
+                                    <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-4">
+                                        <div class="flex items-start space-x-3">
+                                            <i data-lucide="alert-triangle" class="h-5 w-5 text-yellow-600 mt-0.5 flex-shrink-0"></i>
+                                            <div>
+                                                <p class="font-semibold text-yellow-800">检测到违规词</p>
+                                                <p class="text-yellow-700 text-sm mt-1">发现 ${state.result.violations.length} 个可能违规的词汇，请根据建议修改</p>
+                                                <div class="mt-2 space-y-1">
+                                                    ${state.result.violations.map(v => `
+                                                        <p class="text-sm text-yellow-700">• "${v.word}" → 建议改为："${v.suggestion}"</p>
+                                                    `).join('')}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ` : ''}
+
+                                <div class="bg-white rounded-2xl shadow-xl overflow-hidden">
+                                    <div class="bg-gradient-to-r from-orange-500 to-cyan-500 px-6 py-4">
+                                        <h3 class="text-white font-bold text-lg">生成结果</h3>
+                                    </div>
+                                    <div class="p-6 space-y-6">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-2">
+                                                <h4 class="font-semibold text-gray-800">🎯 引流标题</h4>
+                                                <button onclick="copyToClipboard('${escapeHtml(state.result.title)}', 'title')"
+                                                    class="flex items-center space-x-1 text-sm text-gray-500 hover:text-orange-500 transition-colors">
+                                                    ${state.copied === 'title' 
+                                                        ? '<i data-lucide="check" class="h-4 w-4 text-green-500"></i><span>已复制</span>'
+                                                        : '<i data-lucide="copy" class="h-4 w-4"></i><span>复制</span>'
+                                                    }
+                                                </button>
+                                            </div>
+                                            <div class="bg-gray-50 rounded-xl p-4">
+                                                <p class="text-gray-800 font-medium">${highlightViolations(state.result.title, state.result.violations)}</p>
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <div class="flex items-center justify-between mb-2">
+                                                <h4 class="font-semibold text-gray-800">📝 正文内容</h4>
+                                                <button onclick="copyToClipboard('${escapeHtml(state.result.content)}', 'content')"
+                                                    class="flex items-center space-x-1 text-sm text-gray-500 hover:text-orange-500 transition-colors">
+                                                    ${state.copied === 'content' 
+                                                        ? '<i data-lucide="check" class="h-4 w-4 text-green-500"></i><span>已复制</span>'
+                                                        : '<i data-lucide="copy" class="h-4 w-4"></i><span>复制</span>'
+                                                    }
+                                                </button>
+                                            </div>
+                                            <div class="bg-gray-50 rounded-xl p-4 max-h-64 overflow-y-auto">
+                                                <p class="text-gray-700 whitespace-pre-wrap leading-relaxed">${highlightViolations(state.result.content, state.result.violations)}</p>
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <div class="flex items-center justify-between mb-2">
+                                                <h4 class="font-semibold text-gray-800">🏷️ 热门标签</h4>
+                                                <button onclick="copyToClipboard('${state.result.tags.map(t => '#' + t).join(' ')}', 'tags')"
+                                                    class="flex items-center space-x-1 text-sm text-gray-500 hover:text-orange-500 transition-colors">
+                                                    ${state.copied === 'tags' 
+                                                        ? '<i data-lucide="check" class="h-4 w-4 text-green-500"></i><span>已复制</span>'
+                                                        : '<i data-lucide="copy" class="h-4 w-4"></i><span>复制</span>'
+                                                    }
+                                                </button>
+                                            </div>
+                                            <div class="flex flex-wrap gap-2">
+                                                ${state.result.tags.map(tag => `
+                                                    <span class="bg-gradient-to-r from-orange-100 to-cyan-100 text-orange-700 px-3 py-1 rounded-full text-sm font-medium">#${tag}</span>
+                                                `).join('')}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            ` : `
+                                <div class="bg-white rounded-2xl shadow-xl p-12 text-center">
+                                    <div class="bg-gradient-to-r from-orange-100 to-cyan-100 w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-6">
+                                        <i data-lucide="sparkles" class="h-12 w-12 text-orange-500"></i>
+                                    </div>
+                                    <h3 class="text-xl font-bold text-gray-800 mb-2">输入信息开始生成</h3>
+                                    <p class="text-gray-500">填写左侧表单，点击"一键生成文案"<br>AI 将为您生成专属获客文案</p>
+                                </div>
+                            `}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderPricingPage() {
+            const plans = [
+                {
+                    name: '免费版',
+                    price: '¥0',
+                    period: '',
+                    icon: 'credit-card',
+                    features: [
+                        { text: '每天 2 次免费生成', included: true },
+                        { text: '小红书/抖音风格文案', included: true },
+                        { text: '违规词检测', included: true },
+                        { text: '无限次使用', included: false },
+                        { text: '陪诊话术库', included: false },
+                        { text: '客户沟通脚本', included: false }
+                    ],
+                    popular: false,
+                    current: state.user?.plan === 'free',
+                    buttonText: '当前套餐',
+                    action: null
+                },
+                {
+                    name: '永久版',
+                    price: '¥9.9',
+                    period: '永久',
+                    icon: 'zap',
+                    features: [
+                        { text: '每天 2 次免费生成', included: true },
+                        { text: '小红书/抖音风格文案', included: true },
+                        { text: '违规词检测', included: true },
+                        { text: '无限次使用', included: true },
+                        { text: '陪诊话术库', included: false },
+                        { text: '客户沟通脚本', included: false }
+                    ],
+                    popular: true,
+                    current: state.user?.plan === 'permanent',
+                    buttonText: state.user?.plan === 'permanent' ? '已升级' : '立即升级',
+                    action: 'permanent'
+                },
+                {
+                    name: '专业版',
+                    price: '¥19.9',
+                    period: '/月',
+                    icon: 'crown',
+                    features: [
+                        { text: '每天 2 次免费生成', included: true },
+                        { text: '小红书/抖音风格文案', included: true },
+                        { text: '违规词检测', included: true },
+                        { text: '无限次使用', included: true },
+                        { text: '陪诊话术库', included: true },
+                        { text: '客户沟通脚本', included: true }
+                    ],
+                    popular: false,
+                    current: state.user?.plan === 'professional',
+                    buttonText: state.user?.plan === 'professional' ? '已升级' : '立即升级',
+                    action: 'professional'
+                }
+            ];
+
+            return `
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+                    <div class="text-center mb-12 fade-in">
+                        <h1 class="text-4xl md:text-5xl font-bold text-gray-800 mb-4">
+                            选择适合您的
+                            <span class="gradient-text">套餐方案</span>
+                        </h1>
+                        <p class="text-xl text-gray-600 max-w-2xl mx-auto">
+                            从免费开始，升级解锁更多功能，让获客更高效
+                        </p>
+                    </div>
+
+                    <div class="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto">
+                        ${plans.map((plan, index) => `
+                            <div class="relative bg-white rounded-2xl shadow-xl overflow-hidden transition-all transform hover:scale-[1.02] card-shadow fade-in ${plan.popular ? 'ring-4 ring-orange-500' : ''}">
+                                ${plan.popular ? `
+                                    <div class="absolute top-0 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-orange-500 to-cyan-500 text-white px-6 py-1 rounded-b-lg">
+                                        <span class="flex items-center space-x-1 text-sm font-semibold">
+                                            <i data-lucide="star" class="h-4 w-4"></i>
+                                            <span>推荐</span>
+                                        </span>
+                                    </div>
+                                ` : ''}
+
+                                <div class="p-8 ${plan.popular ? 'pt-12' : ''}">
+                                    <div class="flex items-center space-x-3 mb-4">
+                                        <i data-lucide="${plan.icon}" class="h-8 w-8 ${plan.popular ? 'text-orange-500' : 'text-gray-600'}"></i>
+                                        <h3 class="text-2xl font-bold text-gray-800">${plan.name}</h3>
+                                    </div>
+
+                                    <div class="mb-6">
+                                        <span class="text-5xl font-bold text-gray-800">${plan.price}</span>
+                                        <span class="text-gray-500">${plan.period}</span>
+                                    </div>
+
+                                    <ul class="space-y-4 mb-8">
+                                        ${plan.features.map(feature => `
+                                            <li class="flex items-center space-x-3">
+                                                ${feature.included 
+                                                    ? '<i data-lucide="check" class="h-5 w-5 text-green-500 flex-shrink-0"></i>'
+                                                    : '<i data-lucide="x" class="h-5 w-5 text-gray-300 flex-shrink-0"></i>'
+                                                }
+                                                <span class="${feature.included ? 'text-gray-700' : 'text-gray-400'}">${feature.text}</span>
+                                            </li>
+                                        `).join('')}
+                                    </ul>
+
+                                    <button ${plan.current || !plan.action || !state.user ? 'disabled' : ''}
+                                        onclick="${plan.action ? (state.user ? `handleUpgrade('${plan.action}')` : `showAuth('login')`) : ''}"
+                                        class="w-full py-3 px-6 rounded-xl font-semibold transition-all ${
+                                            plan.current || !plan.action
+                                                ? 'bg-gray-100 text-gray-500 cursor-not-allowed'
+                                                : plan.popular
+                                                    ? 'gradient-btn text-white hover:shadow-lg transform hover:scale-[1.02]'
+                                                    : 'bg-gray-800 text-white hover:bg-gray-700'
+                                        }">
+                                        ${!state.user ? '登录后购买' : plan.buttonText}
+                                    </button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+
+                    <div class="mt-12 bg-white rounded-2xl shadow-xl p-8 max-w-3xl mx-auto fade-in">
+                        <h3 class="text-2xl font-bold text-gray-800 mb-6 text-center">常见问题</h3>
+                        <div class="space-y-4">
+                            <div>
+                                <h4 class="font-semibold text-gray-800 mb-2">免费用户每天可以使用几次？</h4>
+                                <p class="text-gray-600">免费用户每天可以使用 2 次文案生成功能。</p>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold text-gray-800 mb-2">永久版和专业版有什么区别？</h4>
+                                <p class="text-gray-600">永久版可以无限次使用文案生成功能，专业版在此基础上还可以使用陪诊话术库和客户沟通脚本等进阶功能。</p>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold text-gray-800 mb-2">支持哪些支付方式？</h4>
+                                <p class="text-gray-600">目前支持支付宝支付，后续会增加更多支付方式。</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderAdvancedPage() {
+            if (!state.user) {
+                return `<div class="max-w-7xl mx-auto px-4 py-12 text-center"><p class="text-xl">请先登录</p></div>`;
+            }
+            if (state.user.plan !== 'professional') {
+                return `
+                    <div class="max-w-7xl mx-auto px-4 py-12 text-center">
+                        <p class="text-xl mb-4">此功能仅限专业版用户使用</p>
+                        <button onclick="navigateTo('pricing')" class="gradient-btn text-white px-6 py-3 rounded-xl font-semibold">
+                            升级专业版
+                        </button>
+                    </div>
+                `;
+            }
+
+            const scripts = [
+                {
+                    category: '初次联系',
+                    items: [
+                        {
+                            title: '问候话术',
+                            content: '您好！我是陪诊师小护，很高兴为您服务~请问您是需要陪诊服务吗？有什么可以帮您的？'
+                        },
+                        {
+                            title: '了解需求',
+                            content: '请问您是陪谁去医院呢？大概是什么时间？去哪家医院？主要是看哪个科室呀？我好提前做准备~'
+                        },
+                        {
+                            title: '自我介绍',
+                            content: '您好，我是专业陪诊师小护，从事陪诊服务3年多了，对各大医院的流程都很熟悉。您放心，我会全程陪在您/家人身边，让就医过程更轻松。'
+                        },
+                        {
+                            title: '初次咨询',
+                            content: '您好呀，看到您留言咨询陪诊服务啦。请问您需要什么时间去？哪家医院？陪谁去呢？我先了解一下基本情况，给您介绍一下我们的服务~'
+                        },
+                        {
+                            title: '微信初次联系',
+                            content: '您好，我是之前和您联系的陪诊师小护~方便跟您确认一下明天的陪诊服务吗？您是去XX医院，陪XX科，对吗？我明天会提前到，有什么随时跟我说~'
+                        },
+                        {
+                            title: '电话初次联系',
+                            content: '您好，请问是X先生/女士吗？我是陪诊师小护，看到您在平台上预约了陪诊服务，特意打电话跟您确认一下时间和地点，顺便了解一下您的具体需求~'
+                        },
+                        {
+                            title: '快速响应',
+                            content: '您好！看到您的消息了，我马上回复您。请问您需要什么帮助？陪诊服务随时为您安排~'
+                        },
+                        {
+                            title: '需求确认',
+                            content: '好的，我来跟您确认一下：您是X月X日上午X点，去XX医院XX科，陪您父亲看病，对吗？我会提前做好准备，那天我们医院见~'
+                        }
+                    ]
+                },
+                {
+                    category: '服务沟通',
+                    items: [
+                        {
+                            title: '确认服务',
+                            content: '好的，我已经了解您的需求了。我会提前15分钟在医院门口等您，带好水杯、纸巾等常用物品。当天我们保持电话联系，您有任何事情随时叫我~'
+                        },
+                        {
+                            title: '诊前提醒',
+                            content: '您好~明天记得带好身份证、医保卡、既往病历和检查资料哦。如果需要空腹检查，今晚10点后就不要吃东西喝水啦。我们明天见！'
+                        },
+                        {
+                            title: '服务确认短信',
+                            content: '【陪诊提醒】您好，我是明天陪您去XX医院的陪诊师小护。请您带好身份证、医保卡、过往病历、检查资料，按预约时间到达。我会在门诊楼大厅等您，穿橙色马甲，戴眼镜。我的电话是13XXXXXXXXX，有任何问题随时联系我~'
+                        },
+                        {
+                            title: '候诊沟通',
+                            content: '我们现在在XX科候诊，前面还有X个号。估计还要等X分钟，您先找个地方坐会儿，我帮您看着叫号屏。您要是觉得不舒服或者想喝水，随时跟我说~'
+                        },
+                        {
+                            title: '就诊陪伴',
+                            content: '马上到我们了，我陪您一起进去。您不用紧张，慢慢跟医生说。要是医生交代的事情您记不住，我帮您记下来，出来再跟您详细说一遍~'
+                        },
+                        {
+                            title: '医嘱记录',
+                            content: '刚才医生说的我都记下来了，我给您重复一遍：第一，按时吃XX药，一天X次，每次X片；第二，下周再来复查；第三，饮食要清淡，不要吃辛辣的。您看我说的对吗？有不清楚的随时问我~'
+                        },
+                        {
+                            title: '缴费取药',
+                            content: '好的，处方我拿到了，现在我去帮您缴费、取药。您在这儿休息一下，等我回来。如果有什么事，您给我打电话~'
+                        },
+                        {
+                            title: '检查陪同',
+                            content: '接下来我们去做XX检查，在XX楼XX层，我带您去。检查前我会跟您说一下注意事项，您不用紧张，有我在呢~'
+                        },
+                        {
+                            title: '时间预估',
+                            content: '现在我们看完医生了，接下来需要缴费、取药、做检查，大概还需要1个小时左右。您要是累了，我们可以先找个地方休息一下~'
+                        },
+                        {
+                            title: '午餐安排',
+                            content: '现在已经中午了，您饿了吗？医院附近有几家餐厅，或者医院食堂也可以，我带您去吃点东西吧~'
+                        }
+                    ]
+                },
+                {
+                    category: '诊后跟进',
+                    items: [
+                        {
+                            title: '服务结束',
+                            content: '今天的陪诊服务就结束啦~您回家好好休息，记得按时吃药。如果后续有什么需要，随时联系我哦！祝您早日康复！'
+                        },
+                        {
+                            title: '回访关心',
+                            content: '您好~昨天看完医生后今天感觉怎么样？药有按时吃吗？有什么不清楚的地方随时问我~'
+                        },
+                        {
+                            title: '当日跟进',
+                            content: '您好，今天陪您看完病辛苦了，您现在到家了吗？医生开的药记得按时吃哦。要是有什么问题，随时跟我说，我会尽力帮您解答的~'
+                        },
+                        {
+                            title: '用药提醒',
+                            content: '您好，我是陪诊师小护~提醒您一下，医生开的XX药记得按时吃哦，饭前/饭后半小时吃。有任何不舒服的话，及时联系医生或者跟我说也可以~'
+                        },
+                        {
+                            title: '复查提醒',
+                            content: '您好呀，我是陪诊师小护~下周您需要去复查对吧？需要我帮您预约挂号吗？或者需要我陪您去的话，提前跟我说一声哦~'
+                        },
+                        {
+                            title: '节日问候',
+                            content: 'X先生/女士，您好！春节/中秋/国庆快乐呀！最近身体怎么样？记得照顾好自己，有需要陪诊服务随时找我~'
+                        },
+                        {
+                            title: '康复关怀',
+                            content: '您好~最近恢复得怎么样了？还有在按时吃药吗？有什么需要帮助的随时跟我说~'
+                        },
+                        {
+                            title: '感谢反馈',
+                            content: '非常感谢您的反馈！您的建议对我们很重要，我们会继续改进服务。希望以后还有机会为您服务~'
+                        }
+                    ]
+                },
+                {
+                    category: '特殊场景',
+                    items: [
+                        {
+                            title: '老人陪诊',
+                            content: '叔叔/阿姨您好~我是今天陪您看病的小护。您不用紧张，全程我陪着您，排队、缴费、取药这些都交给我，您只要安心看医生就行~'
+                        },
+                        {
+                            title: '孕妇陪诊',
+                            content: '您好~我是今天陪您产检的小护。您慢点走，小心台阶。排队这些事我来，您找个地方坐会儿休息，到号了我叫您~'
+                        },
+                        {
+                            title: '独自就诊陪伴',
+                            content: '您一个人来看病真是辛苦了，别担心，今天有我陪您。我帮您排队、取药、记医嘱，您只要专注跟医生交流就行。有什么不舒服或者需要帮助的，随时跟我说~'
+                        },
+                        {
+                            title: '异地就医陪诊',
+                            content: '您第一次来这个医院吧？没关系，我对这家医院很熟悉，我带您去。先去自助机取号，然后去候诊区。医院挺大的，我带您走最快的路线~'
+                        },
+                        {
+                            title: '紧急情况处理',
+                            content: '您别着急，我来处理。先扶您到旁边椅子上休息，我马上叫医生过来。您有什么不舒服跟我说，我帮您传达~'
+                        },
+                        {
+                            title: '情绪安抚',
+                            content: '我知道您现在有点紧张/难过，没关系，哭出来会好受些。我陪着您，有什么话想说说也可以。看完病一切都会好起来的~'
+                        },
+                        {
+                            title: '代取报告场景',
+                            content: '您好，我是帮您代取报告的小护。报告我已经取到了，结果显示XX，我拍照发给您看一下。您需要我把报告寄给您，还是下次陪诊时带给您？'
+                        },
+                        {
+                            title: '代办挂号场景',
+                            content: '您好，帮您挂到XX医生的号了，是X月X日上午X点。请您那天带好身份证、医保卡和过往病历。需要我陪您一起去的话，提前跟我说哦~'
+                        },
+                        {
+                            title: '儿童陪诊',
+                            content: '小朋友好呀~我是陪你看病的小护姐姐/哥哥。别害怕，我们一起去看医生，看完病我带你去买好吃的~'
+                        },
+                        {
+                            title: '残障人士陪诊',
+                            content: '您好~我是今天陪您的小护。您放心，我会全程陪着您，有什么需要随时跟我说，我来帮您~'
+                        },
+                        {
+                            title: '夜间急诊陪诊',
+                            content: '您好，我是陪您看急诊的小护。别着急，我已经在来医院的路上了，我们很快就到~'
+                        },
+                        {
+                            title: '住院陪护',
+                            content: '您好~我是来陪护您的小护。您有什么需要随时叫我，我会一直在旁边陪着您~'
+                        }
+                    ]
+                },
+                {
+                    category: '价格沟通',
+                    items: [
+                        {
+                            title: '价格说明',
+                            content: '是这样的，我们的陪诊服务是XX元/次，包含全程陪同、排队、代取药、记录医嘱这些服务。如果需要代取报告是XX元/次，代办挂号是XX元/次。您看您需要哪种服务？'
+                        },
+                        {
+                            title: '价格优惠',
+                            content: '我们现在有优惠活动哦，新客户首次下单立减XX元，或者您买3次送1次，算下来更划算。您看哪种更适合您？'
+                        },
+                        {
+                            title: '价格透明化',
+                            content: '您放心，我们的价格都是公开透明的，没有隐形消费。陪诊就是XX元，代取报告XX元，全程无额外收费。所有费用提前说好，您不用担心~'
+                        },
+                        {
+                            title: '长期合作',
+                            content: '如果您需要长期陪诊服务，我们可以给您更优惠的价格。比如包月XX元，不限次数，或者包年更划算。您看您的需求是怎样的？'
+                        },
+                        {
+                            title: '价值体现',
+                            content: '虽然我们的价格不是最低的，但我们的服务是最专业的。我们的陪诊师都经过专业培训，熟悉医院流程，能为您节省大量时间和精力~'
+                        },
+                        {
+                            title: '支付方式',
+                            content: '我们支持微信、支付宝、银行转账等多种支付方式。您可以先支付定金，服务结束后再支付余款~'
+                        },
+                        {
+                            title: '退款政策',
+                            content: '如果您临时有事需要取消服务，提前24小时通知我们可以全额退款，24小时内取消可以退50%，当天取消就不能退款了，请您理解~'
+                        }
+                    ]
+                },
+                {
+                    category: '投诉处理',
+                    items: [
+                        {
+                            title: '接受投诉',
+                            content: '非常抱歉让您不满意了，您先消消气。您能跟我说一下具体是哪里不满意吗？我们会认真对待您的反馈，努力改进~'
+                        },
+                        {
+                            title: '道歉话术',
+                            content: '真的非常抱歉，这次服务让您失望了。是我们做得不够好，我向您郑重道歉。我们一定会吸取教训，加强培训，让后续的服务更好。作为补偿，下次您的服务我们给您打5折，您看可以吗？'
+                        },
+                        {
+                            title: '后续跟进',
+                            content: '感谢您的宝贵建议，我们已经认真记录了。针对您提到的问题，我们正在改进。希望您能再给我们一次机会，下次服务您一定会看到我们的进步~'
+                        },
+                        {
+                            title: '快速响应',
+                            content: '您好，您的投诉我们已经收到了，非常重视。我们会在24小时内给您一个满意的答复，请您稍等~'
+                        },
+                        {
+                            title: '补偿方案',
+                            content: '对于这次的不愉快，我们感到非常抱歉。我们可以为您提供一次免费服务，或者全额退款，您看哪种方案更合适？'
+                        },
+                        {
+                            title: '感谢理解',
+                            content: '非常感谢您的理解和包容！您的反馈对我们很重要，我们会继续努力提升服务质量。期待下次能为您提供更好的服务~'
+                        }
+                    ]
+                },
+                {
+                    category: '预约管理',
+                    items: [
+                        {
+                            title: '预约确认',
+                            content: '您好，您的陪诊预约已经成功了！时间是X月X日上午X点，医院是XX医院XX科。我会提前到达，那天我们见~'
+                        },
+                        {
+                            title: '预约变更',
+                            content: '您好，收到您要更改预约时间的消息了。没问题，我们改成X月X日下午X点可以吗？我帮您重新安排~'
+                        },
+                        {
+                            title: '预约取消',
+                            content: '好的，收到您的取消通知了。没关系，下次有需要随时找我。您的定金我会在1-3个工作日内退回~'
+                        },
+                        {
+                            title: '预约提醒',
+                            content: '温馨提醒：您明天有一个陪诊预约，时间是X月X日上午X点，地点是XX医院。请您带好相关证件，我们明天见~'
+                        },
+                        {
+                            title: '时间调整',
+                            content: '您好，由于医生临时调整出诊时间，您的预约需要改到X月X日下午。给您带来不便非常抱歉，您看这个时间可以吗？'
+                        }
+                    ]
+                },
+                {
+                    category: '客户关系维护',
+                    items: [
+                        {
+                            title: '生日祝福',
+                            content: 'X先生/女士，生日快乐！祝您身体健康，天天开心！有需要陪诊服务随时找我~'
+                        },
+                        {
+                            title: '天气提醒',
+                            content: '您好，明天有雨/雪，出门记得带伞，注意保暖。如果明天有陪诊服务，我会带好雨具等您~'
+                        },
+                        {
+                            title: '健康小贴士',
+                            content: '您好，最近气温变化大，注意增减衣服，预防感冒。多喝水，多休息，保持好心情~'
+                        },
+                        {
+                            title: '老客户优惠',
+                            content: '您好，感谢您一直以来的信任！作为老客户，您下次陪诊服务可以享受8折优惠，有需要随时联系我~'
+                        },
+                        {
+                            title: '转介绍感谢',
+                            content: '非常感谢您介绍朋友过来！您朋友的陪诊服务已经安排好了。作为感谢，您下次服务可以免费，或者给您发个红包，您看哪种更合适？'
+                        }
+                    ]
+                }
+            ];
+
+            return `
+                <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+                    <div class="text-center mb-12 fade-in">
+                        <div class="inline-flex items-center space-x-2 bg-cyan-100 text-cyan-700 px-4 py-2 rounded-full mb-4">
+                            <i data-lucide="sparkles" class="h-5 w-5"></i>
+                            <span class="font-medium">专业版专属</span>
+                        </div>
+                        <h1 class="text-4xl md:text-5xl font-bold text-gray-800 mb-4">
+                            进阶功能
+                            <span class="gradient-text">陪诊话术与沟通脚本</span>
+                        </h1>
+                        <p class="text-xl text-gray-600 max-w-2xl mx-auto">
+                            专业的陪诊沟通话术和完整的服务流程脚本，让您服务更专业
+                        </p>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-xl p-8 mb-8 fade-in">
+                        <div class="flex items-center space-x-3 mb-6">
+                            <i data-lucide="message-square" class="h-8 w-8 text-orange-500"></i>
+                            <h2 class="text-2xl font-bold text-gray-800">陪诊话术库</h2>
+                        </div>
+
+                        <div class="space-y-8">
+                            ${scripts.map((category, cIndex) => `
+                                <div>
+                                    <h3 class="text-lg font-semibold text-gray-700 mb-4 pb-2 border-b border-gray-200">${category.category}</h3>
+                                    <div class="grid md:grid-cols-2 gap-4">
+                                        ${category.items.map((item, iIndex) => `
+                                            <div class="bg-gray-50 rounded-xl p-5">
+                                                <div class="flex items-center justify-between mb-3">
+                                                    <h4 class="font-semibold text-gray-800">${item.title}</h4>
+                                                    <button onclick="copyAdvanced('${escapeHtml(item.content)}', '${cIndex}-${iIndex}')"
+                                                        class="flex items-center space-x-1 text-sm text-gray-500 hover:text-orange-500 transition-colors">
+                                                        <i data-lucide="copy" class="h-4 w-4"></i>
+                                                        <span>复制</span>
+                                                    </button>
+                                                </div>
+                                                <p class="text-gray-600 leading-relaxed">${escapeHtml(item.content)}</p>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-xl p-8 fade-in">
+                        <div class="flex items-center space-x-3 mb-6">
+                            <i data-lucide="users" class="h-8 w-8 text-cyan-500"></i>
+                            <h2 class="text-2xl font-bold text-gray-800">客户沟通脚本</h2>
+                        </div>
+
+                        <div class="space-y-6">
+                            ${[
+                                {
+                                    title: '完整服务流程脚本',
+                                    steps: [
+                                        '1. 主动问候，介绍自己',
+                                        '2. 了解客户基本需求（陪谁、时间、医院、科室）',
+                                        '3. 说明服务内容和收费标准',
+                                        '4. 确认预约信息',
+                                        '5. 提前一天发送提醒',
+                                        '6. 服务当天提前到达',
+                                        '7. 全程陪伴服务',
+                                        '8. 服务结束后跟进回访'
+                                    ]
+                                },
+                                {
+                                    title: '电话咨询接待流程',
+                                    steps: [
+                                        '1. 接听电话，主动问好',
+                                        '2. 耐心倾听客户需求',
+                                        '3. 详细询问陪诊相关信息',
+                                        '4. 清晰说明服务内容和价格',
+                                        '5. 确认预约意向',
+                                        '6. 记录客户联系方式',
+                                        '7. 发送服务确认短信',
+                                        '8. 挂电话前再次确认'
+                                    ]
+                                },
+                                {
+                                    title: '微信咨询接待流程',
+                                    steps: [
+                                        '1. 及时回复客户消息',
+                                        '2. 发送问候和自我介绍',
+                                        '3. 了解客户的陪诊需求',
+                                        '4. 发送服务介绍图片/文字',
+                                        '5. 回答客户疑问',
+                                        '6. 确认预约时间和地点',
+                                        '7. 发送预约确认信息',
+                                        '8. 服务前一天再次提醒'
+                                    ]
+                                },
+                                {
+                                    title: '老人陪诊服务流程',
+                                    steps: [
+                                        '1. 提前到达，热情问候',
+                                        '2. 搀扶老人，慢慢进入医院',
+                                        '3. 帮忙取号，找座位休息',
+                                        '4. 陪老人候诊，陪聊解闷',
+                                        '5. 陪同就诊，代为转述病情',
+                                        '6. 记录医嘱，确认用药',
+                                        '7. 帮忙缴费、取药',
+                                        '8. 安全送老人回家或交给家属'
+                                    ]
+                                },
+                                {
+                                    title: '孕妇陪诊服务流程',
+                                    steps: [
+                                        '1. 提前到达，主动关心',
+                                        '2. 提醒慢走，小心台阶',
+                                        '3. 帮忙取号，找地方休息',
+                                        '4. 排队缴费，不让孕妈劳累',
+                                        '5. 陪伴产检，帮忙拎包',
+                                        '6. 记录产检结果和注意事项',
+                                        '7. 帮拿报告，预约下次产检',
+                                        '8. 安全送孕妈回家'
+                                    ]
+                                },
+                                {
+                                    title: '门诊陪诊完整流程',
+                                    steps: [
+                                        '1. 提前15-30分钟到达医院',
+                                        '2. 在约定地点等候客户',
+                                        '3. 见面后做简单自我介绍',
+                                        '4. 确认就诊科室和时间',
+                                        '5. 协助取号或签到',
+                                        '6. 找合适的位置等候',
+                                        '7. 提醒就诊注意事项',
+                                        '8. 陪诊就诊，记录医嘱',
+                                        '9. 协助缴费、取药',
+                                        '10. 服务结束，确认客户安全'
+                                    ]
+                                },
+                                {
+                                    title: '代取报告服务流程',
+                                    steps: [
+                                        '1. 确认客户需要取的报告信息',
+                                        '2. 提前了解取报告的时间和地点',
+                                        '3. 准备好客户的证件或授权',
+                                        '4. 按约定时间到达医院',
+                                        '5. 排队取号或自助机打印',
+                                        '6. 确认报告完整无误',
+                                        '7. 拍照发给客户确认',
+                                        '8. 安排邮寄或下次陪诊送达',
+                                        '9. 提醒客户注意报告时间'
+                                    ]
+                                },
+                                {
+                                    title: '代办挂号服务流程',
+                                    steps: [
+                                        '1. 确认客户要挂的科室和医生',
+                                        '2. 了解医生的出诊时间',
+                                        '3. 确认挂号方式（线上/线下）',
+                                        '4. 提前准备好客户信息',
+                                        '5. 在放号时间准时操作',
+                                        '6. 成功后立即通知客户',
+                                        '7. 发送就诊时间和地点',
+                                        '8. 提醒客户就诊前准备',
+                                        '9. 服务当天跟进确认'
+                                    ]
+                                },
+                                {
+                                    title: '紧急情况处理流程',
+                                    steps: [
+                                        '1. 保持冷静，立即观察客户情况',
+                                        '2. 询问客户的感受',
+                                        '3. 立即寻求医护人员帮助',
+                                        '4. 协助联系家属',
+                                        '5. 记录相关情况',
+                                        '6. 配合医护人员处理',
+                                        '7. 后续跟进恢复情况',
+                                        '8. 总结经验，改进服务'
+                                    ]
+                                },
+                                {
+                                    title: '客户投诉处理流程',
+                                    steps: [
+                                        '1. 认真倾听，不打断客户',
+                                        '2. 真诚道歉，接受批评',
+                                        '3. 记录客户的投诉内容',
+                                        '4. 分析问题原因',
+                                        '5. 提出解决方案',
+                                        '6. 征得客户同意',
+                                        '7. 立即执行解决方案',
+                                        '8. 后续跟进确认',
+                                        '9. 改进服务，避免再犯'
+                                    ]
+                                },
+                                {
+                                    title: '儿童陪诊服务流程',
+                                    steps: [
+                                        '1. 提前到达，热情接待',
+                                        '2. 与小朋友互动，消除陌生感',
+                                        '3. 帮忙取号，找儿童区休息',
+                                        '4. 陪小朋友玩耍，缓解紧张情绪',
+                                        '5. 陪同就诊，安抚小朋友',
+                                        '6. 记录医嘱，与家长确认',
+                                        '7. 帮忙缴费、取药',
+                                        '8. 安全交给家长，给予温馨提醒'
+                                    ]
+                                },
+                                {
+                                    title: '异地就医陪诊流程',
+                                    steps: [
+                                        '1. 提前了解客户到达时间和方式',
+                                        '2. 到车站/机场接客户',
+                                        '3. 带客户熟悉医院环境',
+                                        '4. 协助办理就诊卡等手续',
+                                        '5. 全程陪伴就诊',
+                                        '6. 帮忙安排住宿（如需要）',
+                                        '7. 服务结束后送客户离开',
+                                        '8. 后续线上跟进康复情况'
+                                    ]
+                                },
+                                {
+                                    title: '夜间急诊陪诊流程',
+                                    steps: [
+                                        '1. 接到紧急需求后立即响应',
+                                        '2. 快速赶到医院或客户家中',
+                                        '3. 协助联系急救车（如需要）',
+                                        '4. 全程陪伴急诊就诊',
+                                        '5. 协助办理住院手续（如需要）',
+                                        '6. 联系家属告知情况',
+                                        '7. 待客户情况稳定后离开',
+                                        '8. 第二天跟进恢复情况'
+                                    ]
+                                },
+                                {
+                                    title: '住院陪护服务流程',
+                                    steps: [
+                                        '1. 了解客户住院科室和房号',
+                                        '2. 按时到达医院病房',
+                                        '3. 与护士交接，了解注意事项',
+                                        '4. 协助客户日常需求（吃饭、洗漱等）',
+                                        '5. 陪伴客户聊天，缓解孤独感',
+                                        '6. 协助医生查房，记录医嘱',
+                                        '7. 按时提醒用药和检查',
+                                        '8. 与家属沟通客户情况'
+                                    ]
+                                },
+                                {
+                                    title: '体检陪诊服务流程',
+                                    steps: [
+                                        '1. 提前了解体检套餐和项目',
+                                        '2. 提醒体检前注意事项',
+                                        '3. 提前到达体检中心',
+                                        '4. 协助办理体检登记',
+                                        '5. 合理安排体检项目顺序',
+                                        '6. 陪伴每个体检项目',
+                                        '7. 体检结束后安排早餐',
+                                        '8. 提醒取报告时间和方式'
+                                    ]
+                                },
+                                {
+                                    title: '客户关系维护流程',
+                                    steps: [
+                                        '1. 建立客户档案，记录服务信息',
+                                        '2. 服务结束后24小时内回访',
+                                        '3. 重要节日发送祝福',
+                                        '4. 天气变化时发送温馨提醒',
+                                        '5. 定期发送健康小贴士',
+                                        '6. 老客户提供专属优惠',
+                                        '7. 转介绍客户给予感谢',
+                                        '8. 持续关注客户健康状况'
+                                    ]
+                                },
+                                {
+                                    title: '预约变更处理流程',
+                                    steps: [
+                                        '1. 收到客户变更请求',
+                                        '2. 确认变更原因和新时间',
+                                        '3. 检查新时间是否可用',
+                                        '4. 确认后立即通知客户',
+                                        '5. 更新预约记录',
+                                        '6. 发送新的预约确认信息',
+                                        '7. 服务前一天再次提醒',
+                                        '8. 服务当天按新时间到达'
+                                    ]
+                                },
+                                {
+                                    title: '服务质量评估流程',
+                                    steps: [
+                                        '1. 服务结束后邀请客户评价',
+                                        '2. 认真听取客户反馈意见',
+                                        '3. 记录客户的建议和投诉',
+                                        '4. 分析问题原因',
+                                        '5. 制定改进措施',
+                                        '6. 及时落实改进',
+                                        '7. 跟进改进效果',
+                                        '8. 持续优化服务质量'
+                                    ]
+                                }
+                            ].map((flow, fIndex) => `
+                                <div class="bg-gray-50 rounded-xl p-6">
+                                    <h3 class="text-lg font-semibold text-gray-800 mb-4">${flow.title}</h3>
+                                    <div class="space-y-3">
+                                        ${flow.steps.map((step, sIndex) => `
+                                            <div class="flex items-start space-x-3">
+                                                <div class="flex-shrink-0 w-8 h-8 bg-gradient-to-r from-orange-500 to-cyan-500 rounded-full flex items-center justify-center text-white font-semibold text-sm">
+                                                    ${sIndex + 1}
+                                                </div>
+                                                <p class="text-gray-700 pt-1">${step}</p>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderProfilePage() {
+            if (!state.user) {
+                return `<div class="max-w-7xl mx-auto px-4 py-12 text-center"><p class="text-xl">请先登录</p></div>`;
+            }
+
+            const today = new Date().toISOString().split('T')[0];
+            const freeUsageLeft = state.user.plan === 'free' ? state.user.maxUsagePerDay - state.user.usageCount : 0;
+            const usageHistory = DB.getUsageHistory().filter(h => h.userId === state.user.id);
+
+            const planNames = {
+                free: '免费版',
+                permanent: '永久版',
+                professional: '专业版'
+            };
+
+            const planColors = {
+                free: 'bg-gray-100 text-gray-700',
+                permanent: 'bg-orange-100 text-orange-700',
+                professional: 'bg-cyan-100 text-cyan-700'
+            };
+
+            return `
+                <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+                    <div class="bg-white rounded-2xl shadow-xl overflow-hidden mb-8 fade-in">
+                        <div class="bg-gradient-to-r from-orange-500 to-cyan-500 px-8 py-12">
+                            <div class="flex items-center space-x-6">
+                                <div class="w-24 h-24 bg-white rounded-full flex items-center justify-center">
+                                    <i data-lucide="user" class="h-12 w-12 text-orange-500"></i>
+                                </div>
+                                <div class="text-white">
+                                    <h1 class="text-3xl font-bold mb-2">${state.user.email}</h1>
+                                    <div class="flex items-center space-x-4">
+                                        <span class="px-4 py-1 rounded-full font-semibold ${planColors[state.user.plan]}">
+                                            ${planNames[state.user.plan]}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="p-8">
+                            <h2 class="text-xl font-bold text-gray-800 mb-6">账号信息</h2>
+                            <div class="grid md:grid-cols-2 gap-6">
+                                <div class="bg-gray-50 rounded-xl p-5">
+                                    <div class="flex items-center space-x-3 mb-3">
+                                        <i data-lucide="calendar" class="h-5 w-5 text-orange-500"></i>
+                                        <span class="font-medium text-gray-700">今日使用次数</span>
+                                    </div>
+                                    ${state.user.plan === 'free' ? `
+                                        <div>
+                                            <p class="text-3xl font-bold text-gray-800">${freeUsageLeft} / ${state.user.maxUsagePerDay}</p>
+                                            <p class="text-gray-500 text-sm mt-1">剩余免费次数</p>
+                                            <div class="mt-3 bg-gray-200 rounded-full h-2">
+                                                <div class="bg-gradient-to-r from-orange-500 to-cyan-500 h-2 rounded-full transition-all"
+                                                    style="width: ${(freeUsageLeft / state.user.maxUsagePerDay) * 100}%"></div>
+                                            </div>
+                                        </div>
+                                    ` : `
+                                        <div>
+                                            <p class="text-3xl font-bold text-green-600">∞</p>
+                                            <p class="text-gray-500 text-sm mt-1">无限使用</p>
+                                        </div>
+                                    `}
+                                </div>
+
+                                <div class="bg-gray-50 rounded-xl p-5">
+                                    <div class="flex items-center space-x-3 mb-3">
+                                        <i data-lucide="smartphone" class="h-5 w-5 text-cyan-500"></i>
+                                        <span class="font-medium text-gray-700">设备绑定</span>
+                                    </div>
+                                    <p class="text-gray-600 text-sm break-all">
+                                        <span class="text-green-600 font-medium">已绑定</span><br>
+                                        <span class="text-xs text-gray-400">${DB.getDeviceId()}</span>
+                                    </p>
+                                    <p class="text-gray-400 text-xs mt-2">账号已与当前设备绑定，防止账号倒卖</p>
+                                </div>
+                            </div>
+
+                            <div class="mt-8 flex space-x-4">
+                                ${state.user.plan !== 'professional' ? `
+                                    <button onclick="navigateTo('pricing')"
+                                        class="flex-1 gradient-btn text-white py-3 px-6 rounded-xl font-semibold hover:shadow-lg transition-all text-center">
+                                        升级套餐
+                                    </button>
+                                ` : ''}
+                                <button onclick="logout()"
+                                    class="flex-1 bg-gray-100 text-gray-700 py-3 px-6 rounded-xl font-semibold hover:bg-gray-200 transition-all">
+                                    退出登录
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-xl p-8 fade-in">
+                        <div class="flex items-center space-x-3 mb-6">
+                            <i data-lucide="history" class="h-8 w-8 text-orange-500"></i>
+                            <h2 class="text-2xl font-bold text-gray-800">使用历史</h2>
+                        </div>
+
+                        ${usageHistory.length === 0 ? `
+                            <div class="text-center py-12 text-gray-500">
+                                <p>暂无使用记录</p>
+                            </div>
+                        ` : `
+                            <div class="space-y-4">
+                                ${usageHistory.slice(0, 10).map(item => `
+                                    <div class="bg-gray-50 rounded-xl p-5">
+                                        <div class="flex items-center justify-between mb-3">
+                                            <span class="text-sm text-gray-500">${new Date(item.createdAt).toLocaleString('zh-CN')}</span>
+                                        </div>
+                                        <div class="grid md:grid-cols-2 gap-4 text-sm">
+                                            <div>
+                                                <span class="text-gray-500">城市：</span>
+                                                <span class="text-gray-700">${item.requestData.city}</span>
+                                            </div>
+                                            <div>
+                                                <span class="text-gray-500">医院：</span>
+                                                <span class="text-gray-700">${item.requestData.hospital}</span>
+                                            </div>
+                                            <div>
+                                                <span class="text-gray-500">服务人群：</span>
+                                                <span class="text-gray-700">${
+                                                    item.requestData.targetAudience === 'elderly' ? '老人' :
+                                                    item.requestData.targetAudience === 'pregnant' ? '孕妇' : '病人'
+                                                }</span>
+                                            </div>
+                                            <div>
+                                                <span class="text-gray-500">服务项目：</span>
+                                                <span class="text-gray-700">${
+                                                    item.requestData.serviceType === 'full' ? '全程陪同' :
+                                                    item.requestData.serviceType === 'report' ? '代取报告' : '代办挂号'
+                                                }</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        `}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderAuthModal() {
+            return `
+                <div class="fixed inset-0 z-50 flex items-center justify-center modal-overlay" onclick="if(event.target === this) closeAuth()">
+                    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+                        <div class="relative p-6">
+                            <button onclick="closeAuth()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600">
+                                <i data-lucide="x" class="h-6 w-6"></i>
+                            </button>
+
+                            <h2 class="text-2xl font-bold text-gray-800 mb-2">
+                                ${state.authMode === 'login' ? '欢迎回来' : '创建账号'}
+                            </h2>
+                            <p class="text-gray-500 mb-6">
+                                ${state.authMode === 'login' ? '登录您的账号继续使用' : '注册账号开始您的陪诊获客之旅'}
+                            </p>
+
+                            <form onsubmit="handleAuth(event)" class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">邮箱</label>
+                                    <div class="relative">
+                                        <i data-lucide="mail" class="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400"></i>
+                                        <input type="email" id="auth-email" required
+                                            class="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none transition-all"
+                                            placeholder="请输入邮箱">
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">密码</label>
+                                    <div class="relative">
+                                        <i data-lucide="lock" class="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400"></i>
+                                        <input type="password" id="auth-password" required
+                                            class="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none transition-all"
+                                            placeholder="请输入密码">
+                                    </div>
+                                </div>
+
+                                <div id="auth-error" class="hidden bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg"></div>
+
+                                <button type="submit"
+                                    class="w-full gradient-btn text-white py-3 rounded-lg font-semibold hover:shadow-lg transition-all transform hover:scale-[1.02]">
+                                    ${state.authMode === 'login' ? '登录' : '注册'}
+                                </button>
+                            </form>
+
+                            <div class="mt-6 text-center">
+                                <p class="text-gray-600">
+                                    ${state.authMode === 'login' ? '还没有账号？' : '已有账号？'}
+                                    <button onclick="toggleAuthMode()" class="text-orange-500 font-semibold hover:text-orange-600">
+                                        ${state.authMode === 'login' ? '立即注册' : '立即登录'}
+                                    </button>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ==================== 事件处理 ====================
+        function navigateTo(page) {
+            state.currentPage = page;
+            render();
+        }
+
+        function showAuth(mode) {
+            state.authMode = mode;
+            state.showAuthModal = true;
+            render();
+        }
+
+        function closeAuth() {
+            state.showAuthModal = false;
+            render();
+        }
+
+        function toggleAuthMode() {
+            state.authMode = state.authMode === 'login' ? 'register' : 'login';
+            render();
+        }
+
+        function setFormField(field, value) {
+            state.formData[field] = value;
+            render();
+        }
+
+        function handleGenerate(event) {
+            event.preventDefault();
+            
+            if (!state.user) {
+                showAuth('login');
+                return;
+            }
+
+            const city = document.getElementById('city').value;
+            const hospital = document.getElementById('hospital').value;
+            const price = document.getElementById('price').value;
+
+            state.formData = {
+                ...state.formData,
+                city,
+                hospital,
+                price
+            };
+
+            const today = new Date().toISOString().split('T')[0];
+            if (state.user.lastUsageDate !== today) {
+                state.user.usageCount = 0;
+                state.user.lastUsageDate = today;
+            }
+
+            if (state.user.plan === 'free' && state.user.usageCount >= state.user.maxUsagePerDay) {
+                navigateTo('pricing');
+                return;
+            }
+
+            state.loading = true;
+            state.result = null;
+            render();
+
+            setTimeout(() => {
+                const result = generateContentData(state.formData);
+                state.result = result;
+                state.loading = false;
+
+                if (state.user.plan === 'free') {
+                    state.user.usageCount++;
+                }
+
+                const history = DB.getUsageHistory();
+                history.push({
+                    id: 'hist_' + Date.now(),
+                    userId: state.user.id,
+                    requestData: state.formData,
+                    generatedContent: result,
+                    createdAt: new Date().toISOString()
+                });
+                DB.saveUsageHistory(history);
+
+                DB.setUser(state.user);
+                render();
+            }, 1000);
+        }
+
+        function copyToClipboard(text, type) {
+            navigator.clipboard.writeText(text).then(() => {
+                state.copied = type;
+                render();
+                setTimeout(() => {
+                    state.copied = null;
+                    render();
+                }, 2000);
+            });
+        }
+
+        function copyAdvanced(text, id) {
+            navigator.clipboard.writeText(text);
+        }
+
+        function handleAuth(event) {
+            event.preventDefault();
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            const deviceId = DB.getDeviceId();
+            const errorDiv = document.getElementById('auth-error');
+
+            const users = DB.getUsers();
+
+            if (state.authMode === 'register') {
+                if (users.find(u => u.email === email)) {
+                    errorDiv.textContent = '该邮箱已注册';
+                    errorDiv.classList.remove('hidden');
+                    return;
+                }
+
+                const newUser = {
+                    id: 'user_' + Date.now(),
+                    email,
+                    password,
+                    plan: 'free',
+                    usageCount: 0,
+                    maxUsagePerDay: 2,
+                    lastUsageDate: new Date().toISOString().split('T')[0],
+                    deviceId,
+                    createdAt: new Date().toISOString()
+                };
+
+                users.push(newUser);
+                DB.saveUsers(users);
+                
+                const { password: _, ...userWithoutPassword } = newUser;
+                state.user = userWithoutPassword;
+                DB.setUser(userWithoutPassword);
+            } else {
+                const user = users.find(u => u.email === email && u.password === password);
+                if (!user) {
+                    errorDiv.textContent = '邮箱或密码错误';
+                    errorDiv.classList.remove('hidden');
+                    return;
+                }
+
+                if (user.deviceId && user.deviceId !== deviceId) {
+                    errorDiv.textContent = '账号已绑定其他设备，请联系客服';
+                    errorDiv.classList.remove('hidden');
+                    return;
+                }
+
+                if (!user.deviceId) {
+                    user.deviceId = deviceId;
+                    DB.saveUsers(users);
+                }
+
+                const today = new Date().toISOString().split('T')[0];
+                if (user.lastUsageDate !== today) {
+                    user.usageCount = 0;
+                    user.lastUsageDate = today;
+                    DB.saveUsers(users);
+                }
+
+                const { password: _, ...userWithoutPassword } = user;
+                state.user = userWithoutPassword;
+                DB.setUser(userWithoutPassword);
+            }
+
+            state.showAuthModal = false;
+            render();
+        }
+
+        function handleUpgrade(plan) {
+            if (!state.user) return;
+            
+            const orders = DB.getOrders();
+            const order = {
+                id: 'order_' + Date.now(),
+                userId: state.user.id,
+                planType: plan,
+                amount: plan === 'permanent' ? 9.9 : 19.9,
+                status: 'paid',
+                createdAt: new Date().toISOString(),
+                paidAt: new Date().toISOString()
+            };
+            orders.push(order);
+            DB.saveOrders(orders);
+
+            state.user.plan = plan;
+            DB.setUser(state.user);
+
+            const users = DB.getUsers();
+            const userIndex = users.findIndex(u => u.id === state.user.id);
+            if (userIndex !== -1) {
+                users[userIndex].plan = plan;
+                DB.saveUsers(users);
+            }
+
+            alert('支付成功！已升级套餐');
+            render();
+        }
+
+        function logout() {
+            state.user = null;
+            DB.clearUser();
+            state.currentPage = 'home';
+            render();
+        }
+
+        function attachEventListeners() {
+            const cityInput = document.getElementById('city');
+            const hospitalInput = document.getElementById('hospital');
+            const priceInput = document.getElementById('price');
+            
+            if (cityInput) cityInput.onchange = (e) => state.formData.city = e.target.value;
+            if (hospitalInput) hospitalInput.onchange = (e) => state.formData.hospital = e.target.value;
+            if (priceInput) priceInput.onchange = (e) => state.formData.price = e.target.value;
+        }
+
+        // ==================== 初始化 ====================
+        render();
+    </script>
+</body>
+</html>

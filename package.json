@@ -1,0 +1,20 @@
+{
+  "name": "peizhen文案助手",
+  "version": "1.0.0",
+  "description": "陪诊师专属获客AI文案工具",
+  "main": "index.html",
+  "scripts": {
+    "dev": "npx serve",
+    "start": "npx serve"
+  },
+  "keywords": [
+    "陪诊",
+    "文案",
+    "AI"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "serve": "^14.2.3"
+  }
+}
